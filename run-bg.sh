@@ -5,4 +5,4 @@ export NVM_DIR="$HOME/.nvm"
 nvm install 24
 nvm use 24
 npm i
-mkdir -p ./logs; LOG="./logs/guard-$(date +%s).log"; nohup node --harmony-temporal --import tsx src/index.ts > "$LOG" 2>&1 & echo "MelGuard started in background (pid $!) — log: $LOG"
+mkdir -p ./logs; LOG="./logs/guard-$(date +%s).log"; nohup node src/index.ts > "$LOG" 2>&1 & echo "MelGuard started in background (pid $!) — log: $LOG"
