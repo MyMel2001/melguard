@@ -81,9 +81,15 @@ function parseUpstreams(raw) {
     if (seen.has(name)) throw new ConfigError(`duplicate upstream name "${name}"`);
     seen.add(name);
 
-    const apiKey = entry.apiKeyEnv
-      ? process.env[entry.apiKeyEnv] ?? ''
-      : entry.apiKey ?? '';
+    let apiKey = entry.apiKey ?? '';
+    if (entry.apiKeyEnv) {
+      apiKey = (process.env[entry.apiKeyEnv] ?? '').trim();
+      if (!apiKey) {
+        throw new ConfigError(
+          `UPSTREAMS[${i}] ("${name}") sets apiKeyEnv="${entry.apiKeyEnv}", but that environment variable is empty or not set`,
+        );
+      }
+    }
 
     return { name, baseUrl: entry.baseUrl.replace(/\/+$/, ''), apiKey };
   });
