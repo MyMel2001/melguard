@@ -1,5 +1,8 @@
 'use strict';
 
+const http = require('node:http');
+const https = require('node:https');
+
 /**
  * Output contract appended to the policy. gpt-oss-safeguard style models take
  * the policy as the system prompt and the content to review as the user turn.
@@ -14,6 +17,26 @@ const OUTPUT_CONTRACT = [
 const OPEN_TAG = '<content_to_review>';
 const CLOSE_TAG = '</content_to_review>';
 const MAX_OVERLAP_CHARS = 200;
+
+function postJson(url, headers, body, signal) {
+  const target = new URL(url);
+  const transport = target.protocol === 'https:' ? https : http;
+
+  return new Promise((resolve, reject) => {
+    const req = transport.request(
+      target,
+      { method: 'POST', headers, signal },
+      (res) => {
+        const chunks = [];
+        res.on('data', (chunk) => chunks.push(chunk));
+        res.on('error', reject);
+        res.on('end', () => resolve({ status: res.statusCode, body: Buffer.concat(chunks).toString() }));
+      },
+    );
+    req.on('error', reject);
+    req.end(body);
+  });
+}
 
 class SafeguardError extends Error {
   constructor(message) {
@@ -121,22 +144,18 @@ class Safeguard {
     const timeout = AbortSignal.timeout(this.cfg.timeoutMs);
     let res;
     try {
-      res = await fetch(this.endpoint, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(body),
-        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-      });
+      const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+      res = await postJson(this.endpoint, headers, JSON.stringify(body), requestSignal);
     } catch (err) {
       const cause = err.cause?.code ?? err.cause?.message ?? err.message;
       throw new SafeguardError(`safeguard request failed (${err.name}: ${cause})`);
     }
 
-    if (!res.ok) throw new SafeguardError(`safeguard returned HTTP ${res.status}`);
+    if (res.status < 200 || res.status >= 300) throw new SafeguardError(`safeguard returned HTTP ${res.status}`);
 
     let json;
     try {
-      json = await res.json();
+      json = JSON.parse(res.body);
     } catch {
       throw new SafeguardError('safeguard returned non-JSON');
     }

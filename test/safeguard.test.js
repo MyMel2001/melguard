@@ -2,8 +2,27 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { splitText, parseVerdict } = require('../src/safeguard');
+const { createServer } = require('node:http');
+const { splitText, parseVerdict, Safeguard } = require('../src/safeguard');
 const { buildStreamEvents, reviewableText } = require('../src/output');
+
+test('safeguard honors configured timeout without Undici header timeout', async (t) => {
+  const server = createServer((_req, res) => {
+    setTimeout(() => {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end('{"choices":[{"message":{"content":"{\\"verdict\\":\\"ALLOW\\"}"}}]}');
+    }, 100);
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+
+  const guard = new Safeguard({
+    baseUrl: `http://127.0.0.1:${server.address().port}`,
+    model: 'test', policy: 'allow', maxTokens: 64, maxChunkChars: 500,
+    timeoutMs: 1000, reasoningEffort: null, apiKey: '',
+  }, { child: () => ({}) });
+  assert.equal((await guard.classify('hello')).verdict, 'ALLOW');
+});
 
 test('splitText returns a single chunk when text fits', () => {
   assert.deepEqual(splitText('hello', 100), ['hello']);
