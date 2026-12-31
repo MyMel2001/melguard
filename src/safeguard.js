@@ -128,7 +128,8 @@ class Safeguard {
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       });
     } catch (err) {
-      throw new SafeguardError(`safeguard request failed (${err.name})`);
+      const cause = err.cause?.code ?? err.cause?.message ?? err.message;
+      throw new SafeguardError(`safeguard request failed (${err.name}: ${cause})`);
     }
 
     if (!res.ok) throw new SafeguardError(`safeguard returned HTTP ${res.status}`);
